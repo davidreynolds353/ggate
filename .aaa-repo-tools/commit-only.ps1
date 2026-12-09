@@ -3,6 +3,9 @@
 [CmdletBinding()]
 param([switch]$InteractiveShell)
 
+# These tools live one directory below the work area.
+$repositoryRoot=Split-Path -Parent $PSScriptRoot
+
 # Keep the bootstrap compatible with Windows PowerShell's right-click action.
 if ($PSVersionTable.PSVersion.Major -lt 7 -or !$InteractiveShell) {
     $candidates=@()
@@ -28,7 +31,7 @@ if ($PSVersionTable.PSVersion.Major -lt 7 -or !$InteractiveShell) {
         [Environment]::Exit(1)
     }
     $arguments='-NoLogo -NoProfile -NoExit -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -InteractiveShell'
-    $child=Start-Process -FilePath $executable -ArgumentList $arguments -WorkingDirectory $PSScriptRoot -WindowStyle Normal -Wait -PassThru
+    $child=Start-Process -FilePath $executable -ArgumentList $arguments -WorkingDirectory $repositoryRoot -WindowStyle Normal -Wait -PassThru
     [Environment]::Exit($child.ExitCode)
 }
 function Read-CommitComment {
@@ -93,15 +96,15 @@ function Get-LocalHead {
 
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$false
-Set-Location -LiteralPath $PSScriptRoot
+Set-Location -LiteralPath $repositoryRoot
 $failed=$false
 try {
     if (!(Get-Command git -ErrorAction SilentlyContinue)) {throw 'Install Git first and ensure it is available on PATH.'}
     $root=@(Invoke-LocalGit @('rev-parse','--show-toplevel'))[0]
-    $expected=[IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\','/')
+    $expected=[IO.Path]::GetFullPath($repositoryRoot).TrimEnd('\','/')
     $actual=[IO.Path]::GetFullPath($root).TrimEnd('\','/')
     $comparison=if($IsWindows){[StringComparison]::OrdinalIgnoreCase}else{[StringComparison]::Ordinal}
-    if (![string]::Equals($expected,$actual,$comparison)) {throw 'Put this script at the repository root before running it.'}
+    if (![string]::Equals($expected,$actual,$comparison)) {throw 'Put this script in .aaa-repo-tools directly inside the repository root before running it.'}
     foreach ($operation in @('MERGE_HEAD','CHERRY_PICK_HEAD','REVERT_HEAD','rebase-merge','rebase-apply','sequencer')) {
         $operationPath=@(Invoke-LocalGit @('rev-parse','--git-path',$operation))[0]
         if (Test-Path -LiteralPath $operationPath) {throw 'Another Git operation is in progress. Finish it before running commit-only.'}
@@ -110,7 +113,7 @@ try {
     $initialHead=Get-LocalHead
     $changes=@(Invoke-LocalGit @('status','--porcelain','--untracked-files=all'))
     Write-Host ''
-    Write-Host "Work area: $PSScriptRoot"
+    Write-Host "Work area: $repositoryRoot"
     Write-Host "Branch: $branch"
     Write-Host ''
     if (!$changes.Count) {Write-Host 'No changes to commit.'}
